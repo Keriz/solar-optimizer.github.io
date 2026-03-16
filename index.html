@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar Energy Optimizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff; --bg2: #f4f4f1; --bg3: #eeecea;
+    --text: #1a1a18; --text2: #5f5e5a; --text3: #888780;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --blue: #185FA5; --blue-bg: #E6F1FB; --blue-text: #0C447C;
+    --green: #0F6E56; --red: #993C1D; --amber: #BA7517;
+    --radius-md: 8px; --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --bg2: #252523; --bg3: #2e2e2b;
+      --text: #f0ede8; --text2: #b4b2a9; --text3: #888780;
+      --border: rgba(255,255,255,0.10); --border2: rgba(255,255,255,0.18);
+      --blue: #85B7EB; --blue-bg: #0c2f52; --blue-text: #B5D4F4;
+      --green: #5DCAA5; --red: #F0997B; --amber: #EF9F27;
+    }
+  }
+
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg3); color: var(--text); min-height: 100vh; padding: 2rem 1rem; }
+  .container { max-width: 900px; margin: 0 auto; }
+
+  header { margin-bottom: 2rem; }
+  header h1 { font-size: 22px; font-weight: 500; margin-bottom: 4px; }
+  header p { font-size: 13px; color: var(--text2); }
+
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; }
+  .section-label { font-size: 11px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 12px; }
+
+  .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 540px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .upload-zone { border: 1.5px dashed var(--border2); border-radius: var(--radius-md); padding: 1.25rem; text-align: center; cursor: pointer; transition: all 0.15s; position: relative; }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--blue); background: var(--blue-bg); }
+  .upload-zone.loaded { border-style: solid; border-color: var(--green); }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 26px; margin-bottom: 8px; }
+  .upload-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 3px; }
+  .upload-sub { font-size: 11px; color: var(--text3); }
+  .upload-status { font-size: 12px; margin-top: 8px; font-weight: 500; min-height: 16px; }
+  .upload-status.ok { color: var(--green); }
+  .upload-status.err { color: var(--red); }
+
+  .load-btn { width: 100%; margin-top: 14px; padding: 11px; border-radius: var(--radius-md); border: none; background: var(--blue); color: #fff; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.15s; }
+  .load-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .load-btn:not(:disabled):hover { opacity: 0.85; }
+
+  #tool { display: none; }
+
+  .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .param-block label { font-size: 12px; color: var(--text2); display: block; margin-bottom: 6px; }
+  .param-block input { width: 100%; background: var(--bg2); border: 0.5px solid var(--border2); border-radius: var(--radius-md); padding: 8px 12px; font-size: 15px; font-weight: 500; color: var(--text); outline: none; transition: border-color 0.15s; }
+  .param-block input:focus { border-color: var(--blue); }
+  .param-block.accent { border: 0.5px solid var(--blue); border-radius: var(--radius-md); padding: 12px 14px; background: var(--blue-bg); }
+  .param-block.accent label { color: var(--blue-text); }
+
+  .panel-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .panel-btn { padding: 8px 22px; border-radius: var(--radius-md); border: 0.5px solid var(--border2); background: var(--bg2); color: var(--text2); font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+  .panel-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .panel-btn:hover:not(.active) { background: var(--bg3); color: var(--text); }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .metric { background: var(--bg2); border-radius: var(--radius-md); padding: 12px 14px; }
+  .metric .mlabel { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px; }
+  .metric .mval { font-size: 20px; font-weight: 500; }
+  .metric .mval.green { color: var(--green); }
+  .metric .mval.red { color: var(--red); }
+  .metric .mval.blue { color: var(--blue); }
+
+  .tab-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 1rem; }
+  .tab { padding: 6px 16px; border-radius: var(--radius-md); border: 0.5px solid var(--border); background: transparent; color: var(--text2); font-size: 12px; cursor: pointer; transition: all 0.15s; }
+  .tab.active { background: var(--bg2); color: var(--text); border-color: var(--border2); }
+  .tab:hover:not(.active) { background: var(--bg2); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text2); margin-bottom: 12px; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  .data-info { font-size: 12px; color: var(--text3); margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--border); display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .reset-link { font-size: 12px; color: var(--blue); cursor: pointer; text-decoration: underline; margin-left: auto; }
+
+  footer { margin-top: 2rem; font-size: 11px; color: var(--text3); text-align: center; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>Solar energy optimizer</h1>
+    <p>Upload your consumption data and PVGIS solar production file to get started. All processing happens locally in your browser — no data is sent anywhere.</p>
+  </header>
+
+  <div id="upload-card" class="card">
+    <div class="section-label">Load your data</div>
+    <div class="upload-grid">
+
+      <div class="upload-zone" id="zone-cons"
+        ondragover="handleDrag(event,'cons')" ondragleave="handleDragLeave('cons')" ondrop="handleDrop(event,'cons')">
+        <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(event,'cons')">
+        <div class="upload-icon">📊</div>
+        <div class="upload-title">Consumption data</div>
+        <div class="upload-sub">Daily kWh usage · .xlsx or .csv</div>
+        <div class="upload-status" id="status-cons"></div>
+      </div>
+
+      <div class="upload-zone" id="zone-solar"
+        ondragover="handleDrag(event,'solar')" ondragleave="handleDragLeave('solar')" ondrop="handleDrop(event,'solar')">
+        <input type="file" accept=".csv,.txt" onchange="handleFile(event,'solar')">
+        <div class="upload-icon">☀️</div>
+        <div class="upload-title">PVGIS solar data</div>
+        <div class="upload-sub">PVGIS monthly export · .csv</div>
+        <div class="upload-status" id="status-solar"></div>
+      </div>
+
+    </div>
+    <button class="load-btn" id="load-btn" disabled onclick="activateTool()">Load data and open tool</button>
+  </div>
+
+  <div id="tool">
+    <div class="card">
+      <div class="section-label">Parameters</div>
+      <div class="params">
+        <div class="param-block">
+          <label>Price per kWh (CHF)</label>
+          <input type="number" id="price" value="0.28" step="0.01" min="0.05" max="2">
+        </div>
+        <div class="param-block">
+          <label>Annual price increase (%)</label>
+          <input type="number" id="inflation" value="3" step="0.5" min="0" max="20">
+        </div>
+        <div class="param-block">
+          <label>Installation cost (CHF)</label>
+          <input type="number" id="installcost" value="15000" step="500" min="0" max="100000">
+        </div>
+        <div class="param-block">
+          <label>Number of years</label>
+          <input type="number" id="years" value="20" step="1" min="1" max="40">
+        </div>
+        <div class="param-block accent">
+          <label>Consumption scaling factor</label>
+          <input type="number" id="scale" value="1.0" step="0.05" min="0.1" max="5">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-label">Panel capacity</div>
+      <div class="panel-btns">
+        <button class="panel-btn active" data-kw="3">3 kWp</button>
+        <button class="panel-btn" data-kw="6">6 kWp</button>
+        <button class="panel-btn" data-kw="9">9 kWp</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-label">Annual summary</div>
+      <div class="metrics" id="metrics"></div>
+    </div>
+
+    <div class="card">
+      <div class="tab-row">
+        <button class="tab active" data-tab="daily">Daily production vs consumption</button>
+        <button class="tab" data-tab="monthly">Monthly overview</button>
+        <button class="tab" data-tab="cumulative">Cumulative cost over years</button>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="chart-wrap" id="chart-daily"><canvas id="cDaily" style="height:340px;"></canvas></div>
+      <div class="chart-wrap" id="chart-monthly" style="display:none;"><canvas id="cMonthly" style="height:340px;"></canvas></div>
+      <div class="chart-wrap" id="chart-cumulative" style="display:none;"><canvas id="cCumul" style="height:340px;"></canvas></div>
+      <div class="data-info" id="data-info"></div>
+    </div>
+  </div>
+
+  <footer>Solar Energy Optimizer · No data leaves your browser · PVGIS data: European Commission</footer>
+</div>
+
+<script>
+const DAYS_IN_MONTH = [31,28,31,30,31,30,31,31,30,31,30,31];
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+let RAW_CONSUMPTION = null;
+let SOLAR_MONTHLY_ED = null;
+let SOLAR_BASE_KWP = 9;
+let dataInfo = { cons: '', solar: '' };
+let activeKW = 3, activeTab = 'daily';
+let chartDaily = null, chartMonthly = null, chartCumul = null;
+
+// ── Drag & drop ────────────────────────────────────────────────
+function handleDrag(e, t) { e.preventDefault(); document.getElementById('zone-'+t).classList.add('drag'); }
+function handleDragLeave(t) { document.getElementById('zone-'+t).classList.remove('drag'); }
+function handleDrop(e, t) { e.preventDefault(); handleDragLeave(t); const f = e.dataTransfer.files[0]; if (f) processFile(f, t); }
+function handleFile(e, t) { const f = e.target.files[0]; if (f) processFile(f, t); }
+
+function setStatus(t, msg, ok) {
+  const el = document.getElementById('status-'+t);
+  el.textContent = msg;
+  el.className = 'upload-status ' + (ok ? 'ok' : 'err');
+  document.getElementById('zone-'+t).classList.toggle('loaded', ok);
+  document.getElementById('load-btn').disabled = !(RAW_CONSUMPTION && SOLAR_MONTHLY_ED);
+}
+
+function processFile(file, type) {
+  if (type === 'cons') parseConsumption(file);
+  else parseSolar(file);
+}
+
+// ── Parse consumption (xlsx or csv) ───────────────────────────
+function parseConsumption(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'xlsx' || ext === 'xls') {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames.find(n => /consommation|export|data/i.test(n)) || wb.SheetNames[wb.SheetNames.length - 1];
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+        const vals = [];
+        for (const row of rows) {
+          for (let c = 1; c <= 3; c++) {
+            const v = parseFloat(row[c]);
+            if (!isNaN(v) && v > 0 && v < 500) { vals.push(v); break; }
+          }
+        }
+        if (vals.length < 30) throw new Error('Could not find daily kWh values — expected a column with numbers 0–500');
+        RAW_CONSUMPTION = vals;
+        dataInfo.cons = `${file.name} · ${vals.length} days · ${Math.round(vals.reduce((a,b)=>a+b,0)).toLocaleString()} kWh/yr`;
+        setStatus('cons', `✓ ${vals.length} days loaded`, true);
+      } catch(err) { setStatus('cons', '✗ ' + err.message, false); }
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const vals = [];
+        for (const line of e.target.result.split('\n')) {
+          const parts = line.split(/[,;	]/);
+          for (const p of parts) {
+            const v = parseFloat(p.replace(',', '.'));
+            if (!isNaN(v) && v > 0 && v < 500) { vals.push(v); break; }
+          }
+        }
+        if (vals.length < 30) throw new Error('Could not parse daily kWh values');
+        RAW_CONSUMPTION = vals;
+        dataInfo.cons = `${file.name} · ${vals.length} days · ${Math.round(vals.reduce((a,b)=>a+b,0)).toLocaleString()} kWh/yr`;
+        setStatus('cons', `✓ ${vals.length} days loaded`, true);
+      } catch(err) { setStatus('cons', '✗ ' + err.message, false); }
+    };
+    reader.readAsText(file);
+  }
+}
+
+// ── Parse PVGIS csv ────────────────────────────────────────────
+function parseSolar(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const text = e.target.result;
+      const kwpMatch = text.match(/Nominal power[^\d]*([\d.]+)/i);
+      SOLAR_BASE_KWP = kwpMatch ? parseFloat(kwpMatch[1]) : 9;
+      const monthly = {};
+      for (const line of text.split('\n')) {
+        // Strip \r, split on any whitespace run or comma/semicolon, drop empty tokens
+        const parts = line.replace(/\r/g,'').split(/[\t,;]+/).map(s => s.trim()).filter(s => s.length > 0);
+        if (parts.length < 2) continue;
+        const month = parseInt(parts[0]);
+        // First numeric token after the month number is E_d
+        let ed = NaN;
+        for (let i = 1; i < parts.length; i++) {
+          const v = parseFloat(parts[i]);
+          if (!isNaN(v)) { ed = v; break; }
+        }
+        if (month >= 1 && month <= 12 && !isNaN(ed) && ed > 0 && ed < 200) monthly[month] = ed;
+      }
+      if (Object.keys(monthly).length < 12) throw new Error('Need 12 monthly E_d rows — check your PVGIS export format');
+      SOLAR_MONTHLY_ED = monthly;
+      const annualProd = Math.round(Object.entries(monthly).reduce((s,[m,ed]) => s + ed * DAYS_IN_MONTH[+m-1], 0));
+      dataInfo.solar = `${file.name} · ${SOLAR_BASE_KWP} kWp · ~${annualProd.toLocaleString()} kWh/yr`;
+      setStatus('solar', `✓ 12 months loaded (${SOLAR_BASE_KWP} kWp base)`, true);
+    } catch(err) { setStatus('solar', '✗ ' + err.message, false); }
+  };
+  reader.readAsText(file);
+}
+
+// ── Activate / reset ───────────────────────────────────────────
+function activateTool() {
+  document.getElementById('upload-card').style.display = 'none';
+  document.getElementById('tool').style.display = 'block';
+  document.getElementById('data-info').innerHTML =
+    `<span>${dataInfo.cons}</span><span>${dataInfo.solar}</span><span class="reset-link" onclick="resetTool()">Change files</span>`;
+  redrawAll();
+}
+
+function resetTool() {
+  RAW_CONSUMPTION = null; SOLAR_MONTHLY_ED = null;
+  ['cons','solar'].forEach(t => {
+    document.getElementById('status-'+t).textContent = '';
+    document.getElementById('zone-'+t).classList.remove('loaded');
+  });
+  document.getElementById('upload-card').style.display = 'block';
+  document.getElementById('tool').style.display = 'none';
+  document.getElementById('load-btn').disabled = true;
+}
+
+// ── Calculations ───────────────────────────────────────────────
+function getConsumption() {
+  const s = parseFloat(document.getElementById('scale').value) || 1.0;
+  return RAW_CONSUMPTION.map(v => v * s);
+}
+
+function getSolarDaily(kw) {
+  const scale = kw / SOLAR_BASE_KWP;
+  const daily = [];
+  for (let m = 0; m < 12; m++) {
+    const ed = SOLAR_MONTHLY_ED[m+1] * scale;
+    for (let i = 0; i < DAYS_IN_MONTH[m]; i++) daily.push(ed);
+  }
+  return daily;
+}
+
+function getDateLabels(n) {
+  const labels = [];
+  let d = 0;
+  for (let m = 0; m < 12; m++)
+    for (let i = 0; i < DAYS_IN_MONTH[m] && d < n; i++, d++)
+      labels.push(i === 0 ? MONTH_NAMES[m] : '');
+  return labels;
+}
+
+function computeMetrics(kw) {
+  const solar = getSolarDaily(kw), cons = getConsumption();
+  const n = Math.min(solar.length, cons.length);
+  let over = 0, under = 0, prod = 0, consTotal = 0;
+  for (let i = 0; i < n; i++) {
+    const d = solar[i] - cons[i];
+    prod += solar[i]; consTotal += cons[i];
+    if (d > 0) over += d; else under += -d;
+  }
+  return { over, under, prod, consTotal };
+}
+
+function computeCosts() {
+  const price = parseFloat(document.getElementById('price').value) || 0.28;
+  const infl = (parseFloat(document.getElementById('inflation').value) || 3) / 100;
+  const install = parseFloat(document.getElementById('installcost').value) || 15000;
+  const years = parseInt(document.getElementById('years').value) || 20;
+  const solar = getSolarDaily(activeKW), cons = getConsumption();
+  const n = Math.min(solar.length, cons.length);
+  const annualCons = cons.slice(0,n).reduce((a,b)=>a+b,0);
+  const cumNo = [], cumWith = [];
+  let no = 0, with_ = 0;
+  for (let y = 0; y < years; y++) {
+    const p = price * Math.pow(1+infl, y);
+    no += annualCons * p;
+    let yWith = y === 0 ? install : 0;
+    for (let d = 0; d < n; d++) { const diff = solar[d]-cons[d]; if (diff < 0) yWith += -diff * p; }
+    with_ += yWith;
+    cumNo.push(Math.round(no));
+    cumWith.push(Math.round(with_));
+  }
+  return { cumNo, cumWith, years };
+}
+
+// ── Drawing ────────────────────────────────────────────────────
+function updateMetrics() {
+  const price = parseFloat(document.getElementById('price').value) || 0.28;
+  const scale = parseFloat(document.getElementById('scale').value) || 1.0;
+  const m = computeMetrics(activeKW);
+  const cov = Math.round(Math.min(100, (m.prod - m.over) / m.consTotal * 100));
+  const badge = scale !== 1.0 ? ` <span style="font-size:11px;color:var(--amber);">×${scale.toFixed(2)}</span>` : '';
+  document.getElementById('metrics').innerHTML = `
+    <div class="metric"><div class="mlabel">Annual production</div><div class="mval blue">${Math.round(m.prod).toLocaleString()} kWh</div></div>
+    <div class="metric"><div class="mlabel">Consumption${badge}</div><div class="mval">${Math.round(m.consTotal).toLocaleString()} kWh</div></div>
+    <div class="metric"><div class="mlabel">Overproduction</div><div class="mval green">+${Math.round(m.over).toLocaleString()} kWh</div></div>
+    <div class="metric"><div class="mlabel">Underproduction</div><div class="mval red">-${Math.round(m.under).toLocaleString()} kWh</div></div>
+    <div class="metric"><div class="mlabel">Electricity to buy</div><div class="mval red">CHF ${Math.round(m.under * price).toLocaleString()}/yr</div></div>
+    <div class="metric"><div class="mlabel">Self-coverage</div><div class="mval green">${cov}%</div></div>`;
+}
+
+function updateLegend(tab) {
+  const maps = {
+    daily: [['rgba(211,90,48,0.7)','Consumption'],['rgba(24,95,165,0.8)','Solar production'],['rgba(15,110,86,0.9)','Overproduction (free energy)']],
+    monthly: [['rgba(211,90,48,0.7)','Consumption'],['rgba(24,95,165,0.8)','Solar production'],['rgba(15,110,86,0.9)','Overproduction'],['rgba(153,60,29,0.75)','Must buy from grid']],
+    cumulative: [['#D85A30','No panels'],['#185FA5',`With ${activeKW} kWp panels (incl. install)`]]
+  };
+  document.getElementById('legend').innerHTML = maps[tab]
+    .map(([c,l]) => `<span><span class="legend-dot" style="background:${c}"></span>${l}</span>`).join('');
+}
+
+function drawDaily() {
+  const solar = getSolarDaily(activeKW), cons = getConsumption();
+  const n = Math.min(solar.length, cons.length);
+  const s = solar.slice(0,n), c = cons.slice(0,n);
+  const over = s.map((v,i) => Math.max(0, v - c[i]));
+  if (chartDaily) chartDaily.destroy();
+  chartDaily = new Chart(document.getElementById('cDaily'), {
+    type: 'bar',
+    data: { labels: getDateLabels(n), datasets: [
+      { label: 'Consumption', data: c, backgroundColor: 'rgba(211,90,48,0.55)', borderWidth: 0, barPercentage: 1, categoryPercentage: 1 },
+      { label: 'Solar production', data: s, backgroundColor: 'rgba(24,95,165,0.7)', borderWidth: 0, barPercentage: 1, categoryPercentage: 1 },
+      { label: 'Overproduction', data: over, backgroundColor: 'rgba(15,110,86,0.85)', borderWidth: 0, barPercentage: 1, categoryPercentage: 1 },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw.toFixed(1)} kWh` } } },
+      scales: {
+        x: { ticks: { autoSkip: false, maxRotation: 0, font: { size: 11 }, color: '#888' }, grid: { display: false } },
+        y: { title: { display: true, text: 'kWh/day', font: { size: 11 }, color: '#888' }, ticks: { font: { size: 11 }, color: '#888' }, grid: { color: 'rgba(128,128,128,0.12)' } }
+      }
+    }
+  });
+}
+
+function drawMonthly() {
+  const solar = getSolarDaily(activeKW), cons = getConsumption();
+  const n = Math.min(solar.length, cons.length);
+  const mo = Array(12).fill(0).map(() => ({ p:0, c:0, ov:0, un:0 }));
+  let d = 0;
+  for (let m = 0; m < 12; m++)
+    for (let i = 0; i < DAYS_IN_MONTH[m] && d < n; i++, d++) {
+      mo[m].p += solar[d]; mo[m].c += cons[d];
+      const diff = solar[d]-cons[d];
+      if (diff > 0) mo[m].ov += diff; else mo[m].un += -diff;
+    }
+  if (chartMonthly) chartMonthly.destroy();
+  chartMonthly = new Chart(document.getElementById('cMonthly'), {
+    type: 'bar',
+    data: { labels: MONTH_NAMES, datasets: [
+      { label: 'Consumption', data: mo.map(m=>Math.round(m.c)), backgroundColor: 'rgba(211,90,48,0.55)' },
+      { label: 'Solar production', data: mo.map(m=>Math.round(m.p)), backgroundColor: 'rgba(24,95,165,0.7)' },
+      { label: 'Overproduction', data: mo.map(m=>Math.round(m.ov)), backgroundColor: 'rgba(15,110,86,0.85)' },
+      { label: 'Must buy', data: mo.map(m=>Math.round(m.un)), backgroundColor: 'rgba(153,60,29,0.65)' },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw.toLocaleString()} kWh` } } },
+      scales: {
+        x: { ticks: { font: { size: 11 }, color: '#888' }, grid: { display: false } },
+        y: { title: { display: true, text: 'kWh/month', font: { size: 11 }, color: '#888' }, ticks: { font: { size: 11 }, color: '#888' }, grid: { color: 'rgba(128,128,128,0.12)' } }
+      }
+    }
+  });
+}
+
+function drawCumul() {
+  const { cumNo, cumWith, years } = computeCosts();
+  const labels = Array.from({ length: years }, (_, i) => 'Y'+(i+1));
+  if (chartCumul) chartCumul.destroy();
+  chartCumul = new Chart(document.getElementById('cCumul'), {
+    type: 'line',
+    data: { labels, datasets: [
+      { label: 'No panels', data: cumNo, borderColor: '#D85A30', backgroundColor: 'rgba(216,90,48,0.08)', borderWidth: 2, fill: true, tension: 0.3, pointRadius: 3 },
+      { label: `With ${activeKW} kWp panels`, data: cumWith, borderColor: '#185FA5', backgroundColor: 'rgba(24,95,165,0.08)', borderWidth: 2, fill: true, tension: 0.3, pointRadius: 3 },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: CHF ${ctx.raw.toLocaleString()}` } } },
+      scales: {
+        x: { ticks: { font: { size: 11 }, color: '#888' }, grid: { display: false } },
+        y: { title: { display: true, text: 'Cumulative cost (CHF)', font: { size: 11 }, color: '#888' }, ticks: { font: { size: 11 }, color: '#888', callback: v => 'CHF '+v.toLocaleString() }, grid: { color: 'rgba(128,128,128,0.12)' } }
+      }
+    }
+  });
+}
+
+function redrawAll() {
+  if (!RAW_CONSUMPTION || !SOLAR_MONTHLY_ED) return;
+  updateMetrics(); updateLegend(activeTab);
+  if (activeTab === 'daily') drawDaily();
+  else if (activeTab === 'monthly') drawMonthly();
+  else drawCumul();
+}
+
+document.querySelectorAll('.panel-btn').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.panel-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active'); activeKW = parseInt(btn.dataset.kw); redrawAll();
+}));
+
+document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active'); activeTab = tab.dataset.tab;
+  document.getElementById('chart-daily').style.display = activeTab === 'daily' ? '' : 'none';
+  document.getElementById('chart-monthly').style.display = activeTab === 'monthly' ? '' : 'none';
+  document.getElementById('chart-cumulative').style.display = activeTab === 'cumulative' ? '' : 'none';
+  redrawAll();
+}));
+
+['price','inflation','installcost','years','scale'].forEach(id =>
+  document.getElementById(id).addEventListener('input', redrawAll));
+</script>
+</body>
+</html>
